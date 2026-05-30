@@ -208,6 +208,52 @@ canvas {
 .s-stat { color: #888; font-size: 0.72rem; margin: 2px 0; }
 .s-price { color: #f5c542; margin-top: 4px; }
 
+/* ── 로그인 화면 ── */
+#loginScreen { background: linear-gradient(160deg, #0f0c29, #302b63, #24243e); }
+.login-box {
+  background: #ffffff0f;
+  border: 1px solid #f5c54244;
+  border-radius: 16px;
+  padding: 32px 36px;
+  text-align: center;
+  width: 320px;
+}
+.login-box h2 { color: #f5c542; font-size: 1.4rem; margin-bottom: 6px; }
+.login-box p  { color: #aaa; font-size: 0.85rem; margin-bottom: 18px; }
+.id-input {
+  width: 100%;
+  padding: 11px 14px;
+  background: #ffffff14;
+  border: 2px solid #f5c54266;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 1rem;
+  outline: none;
+  text-align: center;
+  letter-spacing: 2px;
+}
+.id-input:focus { border-color: #f5c542; }
+.id-list { width: 100%; margin-top: 10px; max-height: 140px; overflow-y: auto; }
+.id-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 12px; background: #ffffff10; border-radius: 8px;
+  margin-bottom: 6px; cursor: pointer; transition: background .15s;
+}
+.id-item:hover { background: #f5c54222; }
+.id-item .id-name { font-weight: bold; color: #f5c542; }
+.id-item .id-coins { font-size: 0.8rem; color: #aaa; }
+.id-item .id-del { color: #ef5350; font-size: 0.75rem; padding: 2px 6px; cursor: pointer; }
+.player-badge {
+  background: #ffffff14;
+  border: 1px solid #f5c54244;
+  border-radius: 99px;
+  padding: 5px 14px;
+  font-size: 0.82rem;
+  color: #f5c542;
+  cursor: pointer;
+}
+.player-badge:hover { border-color: #f5c542; }
+
 /* ── 체크포인트 알림 ── */
 @keyframes cpSlide {
   0%   { transform: translateX(-50%) translateY(-20px); opacity: 0; }
@@ -317,11 +363,24 @@ canvas {
 <div id="container">
   <canvas id="canvas" width="480" height="700"></canvas>
 
+  <!-- ─── 로그인 / 플레이어 선택 ─── -->
+  <div class="screen" id="loginScreen">
+    <div class="game-title">🏎 ROAD RACER</div>
+    <div class="login-box">
+      <h2>플레이어 선택</h2>
+      <p>닉네임을 입력하거나 기존 계정을 선택하세요</p>
+      <input class="id-input" id="nicknameInput" maxlength="12" placeholder="닉네임 입력...">
+      <button class="btn" style="margin-top:12px;width:100%" onclick="loginPlayer()">▶ 시작하기</button>
+      <div id="savedIdList" class="id-list"></div>
+    </div>
+  </div>
+
   <!-- ─── 메인 메뉴 ─── -->
-  <div class="screen" id="menuScreen">
+  <div class="screen hidden" id="menuScreen">
     <div class="game-title">🏎 ROAD RACER</div>
     <div class="subtitle">코인을 모아 더 빠른 차로 업그레이드하세요!</div>
-    <div class="coins-display">💰 보유 코인: <span id="menuCoins">0</span></div>
+    <span class="player-badge" onclick="openLogin()" title="플레이어 변경">👤 <span id="menuPlayerName">-</span></span>
+    <div class="coins-display">💰 코인: <span id="menuCoins">0</span> &nbsp;|&nbsp; ⭐ 포인트: <span id="menuPoints">0</span></div>
     <button class="btn" onclick="openStageSelect()">🚦 게임 시작</button>
     <button class="btn" onclick="openShop()">🛒 상점</button>
   </div>
@@ -370,7 +429,7 @@ canvas {
   <!-- ─── 상점 ─── -->
   <div class="screen hidden" id="shopScreen">
     <h2 style="color:#f5c542">🛒 자동차 상점</h2>
-    <div class="shop-coins">💰 보유 코인: <span id="shopCoins">0</span></div>
+    <div class="shop-coins">💰 코인: <span id="shopCoins">0</span> &nbsp; ⭐ 포인트: <span id="shopPoints">0</span></div>
     <div class="shop-section">
       <h3>🚗 차체</h3>
       <div class="shop-grid" id="bodyGrid"></div>
@@ -400,66 +459,85 @@ canvas {
 // ════════════════════════════════════════════════
 // 0. 상수
 // ════════════════════════════════════════════════
-// 100 km/h × 60초 × 스크롤 스케일(2.5) = 15,000 scrollY 단위
-const FINISH_DIST = 100 * 60 * 2.5; // 15000
+// 100 km/h × 60초 × 스크롤 스케일(7.0) = 42,000 scrollY 단위
+const FINISH_DIST = 100 * 60 * 7.0; // 42000
 
 // ════════════════════════════════════════════════
 // 1. 데이터 정의 (game-idea-design.skill)
 // ════════════════════════════════════════════════
 
-// 차체 목록 - 기본 100km/h, 최고 200km/h
+// 차체 목록 — price: 💰코인, pts: ⭐포인트
 const BODIES = [
-  { id: 'sedan',   name: '기본 세단',  icon: '🚗', price: 0,    maxSpeed: 100, accel: 0.25, color: '#4fc3f7', desc: '100 km/h' },
-  { id: 'sport',   name: '스포츠카',  icon: '🏎',  price: 300,  maxSpeed: 140, accel: 0.40, color: '#ef5350', desc: '140 km/h' },
-  { id: 'muscle',  name: '머슬카',    icon: '🚘',  price: 600,  maxSpeed: 160, accel: 0.35, color: '#ff9800', desc: '160 km/h' },
-  { id: 'super',   name: '슈퍼카',    icon: '🚀',  price: 1200, maxSpeed: 180, accel: 0.55, color: '#ab47bc', desc: '180 km/h' },
-  { id: 'hyper',   name: '하이퍼카',  icon: '⚡',  price: 2500, maxSpeed: 200, accel: 0.70, color: '#f5c542', desc: '200 km/h' },
+  { id: 'sedan',   name: '기본 세단',  icon: '🚗', price: 0,    pts: 0,    maxSpeed: 100, accel: 0.25, color: '#4fc3f7', desc: '100 km/h' },
+  { id: 'sport',   name: '스포츠카',  icon: '🏎',  price: 300,  pts: 150,  maxSpeed: 140, accel: 0.40, color: '#ef5350', desc: '140 km/h' },
+  { id: 'muscle',  name: '머슬카',    icon: '🚘',  price: 600,  pts: 300,  maxSpeed: 160, accel: 0.35, color: '#ff9800', desc: '160 km/h' },
+  { id: 'super',   name: '슈퍼카',    icon: '🚀',  price: 1200, pts: 600,  maxSpeed: 180, accel: 0.55, color: '#ab47bc', desc: '180 km/h' },
+  { id: 'hyper',   name: '하이퍼카',  icon: '⚡',  price: 2500, pts: 1200, maxSpeed: 200, accel: 0.70, color: '#f5c542', desc: '200 km/h' },
 ];
 
-// 타이어 목록
+// 타이어 목록 — price: 💰코인, pts: ⭐포인트
 const TIRES = [
-  { id: 'normal',   name: '일반 타이어', icon: '⚫', price: 0,    handling: 4.0, desc: '기본 조종성' },
-  { id: 'sport',    name: '스포츠',      icon: '🔵', price: 200,  handling: 5.5, desc: '조종성 +38%' },
-  { id: 'racing',   name: '레이싱',      icon: '🟠', price: 500,  handling: 7.0, desc: '조종성 +75%' },
-  { id: 'hyper',    name: '하이퍼',      icon: '🔴', price: 1000, handling: 9.0, desc: '조종성 +125%' },
+  { id: 'normal',   name: '일반 타이어', icon: '⚫', price: 0,    pts: 0,   handling: 4.0, desc: '기본 조종성' },
+  { id: 'sport',    name: '스포츠',      icon: '🔵', price: 200,  pts: 100, handling: 5.5, desc: '조종성 +38%' },
+  { id: 'racing',   name: '레이싱',      icon: '🟠', price: 500,  pts: 250, handling: 7.0, desc: '조종성 +75%' },
+  { id: 'hyper',    name: '하이퍼',      icon: '🔴', price: 1000, pts: 500, handling: 9.0, desc: '조종성 +125%' },
 ];
 
 // 스테이지 목록
 const STAGES = [
-  { id:1, name:'도심 도로',   icon:'🏙', desc:'교통량 보통\n입문 코스',         bg:'#22223a', road:'#333344', line:'#f5c542', trafficRate:1.0, unlock:0 },
-  { id:2, name:'고속도로',    icon:'🛣', desc:'빠른 차량 많음\n차선 유지 필수', bg:'#1a2a1a', road:'#243024', line:'#ffffff', trafficRate:1.4, unlock:0 },
-  { id:3, name:'사막 레이스', icon:'🏜', desc:'차량 갑자기 등장\n반응 속도 중요',bg:'#3a2a10', road:'#4a3820', line:'#ffffff', trafficRate:1.2, unlock:0 },
-  { id:4, name:'야간 도시',   icon:'🌃', desc:'시야 어두움\n난이도 높음',       bg:'#050510', road:'#0c0c1e', line:'#f5c542', trafficRate:1.7, unlock:0 },
-  { id:5, name:'산악 도로',   icon:'⛰', desc:'굽은 도로\n집중 필요',           bg:'#1a2510', road:'#222e18', line:'#ffffff', trafficRate:1.5, unlock:0 },
-  { id:6, name:'레이싱 트랙', icon:'🏁', desc:'최고 난이도\n도전 코스',         bg:'#1a1a1a', road:'#222222', line:'#ffffff', trafficRate:2.5, unlock:0 },
+  { id:1, name:'도심 도로',   icon:'🏙', desc:'교통량 보통\n입문 코스',         bg:'#22223a', road:'#383848', shoulder:'#1e1e32', line:'#f5c542', trafficRate:1.0, unlock:0 },
+  { id:2, name:'고속도로',    icon:'🛣', desc:'빠른 차량 많음\n차선 유지 필수', bg:'#1a2a1a', road:'#2a362a', shoulder:'#162016', line:'#ffffff', trafficRate:1.4, unlock:0 },
+  { id:3, name:'사막 레이스', icon:'🏜', desc:'차량 갑자기 등장\n반응 속도 중요',bg:'#3a2a10', road:'#5a4830', shoulder:'#3a2a10', line:'#ffffff', trafficRate:1.2, unlock:0 },
+  { id:4, name:'야간 도시',   icon:'🌃', desc:'시야 어두움\n난이도 높음',       bg:'#050510', road:'#0f0f20', shoulder:'#06060f', line:'#f5c542', trafficRate:1.7, unlock:0 },
+  { id:5, name:'산악 도로',   icon:'⛰', desc:'굽은 도로\n집중 필요',           bg:'#1a2510', road:'#252e1a', shoulder:'#141e0e', line:'#ffffff', trafficRate:1.5, unlock:0 },
+  { id:6, name:'레이싱 트랙', icon:'🏁', desc:'최고 난이도\n도전 코스',         bg:'#1a1a1a', road:'#282828', shoulder:'#111',    line:'#ffffff', trafficRate:2.5, unlock:0 },
 ];
 
 // ════════════════════════════════════════════════
-// 2. 저장 데이터 (game-state.skill: localStorage)
+// 2. 저장 데이터 — 플레이어 ID 기반
 // ════════════════════════════════════════════════
-const SAVE_KEY = 'roadracer_v3';
+const ALL_PLAYERS_KEY = 'roadracer_players_v1'; // 전체 플레이어 목록
+let currentPlayerId = null; // 현재 로그인한 플레이어 이름
 
-function loadData() {
-  try {
-    return JSON.parse(localStorage.getItem(SAVE_KEY)) || newSaveData();
-  } catch {
-    return newSaveData();
-  }
+function getAllPlayers() {
+  try { return JSON.parse(localStorage.getItem(ALL_PLAYERS_KEY)) || {}; }
+  catch { return {}; }
 }
-function newSaveData() {
+function saveAllPlayers(all) {
+  localStorage.setItem(ALL_PLAYERS_KEY, JSON.stringify(all));
+}
+
+function newSaveData(name) {
   return {
+    name,
     coins: 0,
+    points: 0,
     ownedBodies: ['sedan'],
     ownedTires: ['normal'],
     equippedBody: 'sedan',
     equippedTire: 'normal',
   };
 }
-function saveData() {
-  localStorage.setItem(SAVE_KEY, JSON.stringify(playerData));
+
+function loadData(name) {
+  const all = getAllPlayers();
+  return all[name] ? all[name] : newSaveData(name);
 }
 
-let playerData = loadData();
+function saveData() {
+  const all = getAllPlayers();
+  all[currentPlayerId] = playerData;
+  saveAllPlayers(all);
+}
+
+function deletePlayer(name) {
+  const all = getAllPlayers();
+  delete all[name];
+  saveAllPlayers(all);
+  renderSavedIds();
+}
+
+let playerData = newSaveData('Guest');
 
 // ════════════════════════════════════════════════
 // 3. 게임 상태 변수 (game-state.skill)
@@ -493,6 +571,9 @@ let coinTimer = 0;
 // 체크포인트 (1/3, 2/3 지점)
 let checkpointsPassed = 0;
 
+// 배경 오브젝트
+let bgObjects = [];
+
 // 입력
 const keys = {};
 
@@ -502,10 +583,51 @@ const keys = {};
 const $ = id => document.getElementById(id);
 
 function showOnly(screenId) {
-  ['menuScreen','stageScreen','resultScreen','shopScreen','pauseScreen'].forEach(id => {
+  ['loginScreen','menuScreen','stageScreen','resultScreen','shopScreen','pauseScreen'].forEach(id => {
     $(id).classList.add('hidden');
   });
   if (screenId) $(screenId).classList.remove('hidden');
+}
+
+// ── 로그인 / 플레이어 관리
+function openLogin() {
+  stopGame();
+  $('hud').classList.add('hidden');
+  $('touchHint').classList.add('hidden');
+  $('speedControl').classList.add('hidden');
+  showOnly('loginScreen');
+  renderSavedIds();
+  $('nicknameInput').value = '';
+}
+
+function renderSavedIds() {
+  const all = getAllPlayers();
+  const list = $('savedIdList');
+  const names = Object.keys(all);
+  if (names.length === 0) { list.innerHTML = ''; return; }
+  list.innerHTML = '<div style="font-size:0.75rem;color:#666;margin:10px 0 6px">저장된 플레이어</div>' +
+    names.map(name => {
+      const d = all[name];
+      return `<div class="id-item" onclick="selectPlayer('${name}')">
+        <div><div class="id-name">👤 ${name}</div><div class="id-coins">💰 ${d.coins} 코인</div></div>
+        <span class="id-del" onclick="event.stopPropagation();deletePlayer('${name}')">✕</span>
+      </div>`;
+    }).join('');
+}
+
+function loginPlayer() {
+  let name = $('nicknameInput').value.trim();
+  if (!name) name = 'Racer' + Math.floor(Math.random() * 9000 + 1000);
+  selectPlayer(name);
+}
+
+function selectPlayer(name) {
+  currentPlayerId = name;
+  playerData = loadData(name);
+  // 처음 접속이면 저장
+  if (!playerData.name) playerData.name = name;
+  saveData();
+  openMenu();
 }
 
 function openMenu() {
@@ -514,7 +636,9 @@ function openMenu() {
   $('hud').classList.add('hidden');
   $('touchHint').classList.add('hidden');
   $('speedControl').classList.add('hidden');
-  $('menuCoins').textContent = playerData.coins;
+  $('menuCoins').textContent  = playerData.coins;
+  $('menuPoints').textContent = Math.floor(playerData.points || 0);
+  $('menuPlayerName').textContent = currentPlayerId || 'Guest';
 }
 
 function openStageSelect() {
@@ -557,27 +681,39 @@ function buildStageGrid() {
 // 6. 상점 UI
 // ════════════════════════════════════════════════
 function buildShop() {
-  $('shopCoins').textContent = playerData.coins;
+  $('shopCoins').textContent  = playerData.coins;
+  $('shopPoints').textContent = Math.floor(playerData.points || 0);
 
   function buildGrid(containerId, items, ownedKey, equippedKey, buyFn) {
     const grid = $(containerId);
     grid.innerHTML = '';
     items.forEach(item => {
-      const owned    = playerData[ownedKey].includes(item.id);
-      const equipped = playerData[equippedKey] === item.id;
-      const canAfford = playerData.coins >= item.price;
+      const owned      = playerData[ownedKey].includes(item.id);
+      const equipped   = playerData[equippedKey] === item.id;
+      const canCoin    = playerData.coins  >= item.price;
+      const canPts     = (playerData.points || 0) >= item.pts;
+      const canAfford  = owned || canCoin || canPts;
       const div = document.createElement('div');
       let cls = 'shop-item';
       if (equipped) cls += ' equipped';
       else if (owned) cls += ' owned';
       else if (!canAfford) cls += ' no-buy';
       div.className = cls;
+
+      let priceHtml = '기본';
+      if (item.price > 0 || item.pts > 0) {
+        priceHtml = '';
+        if (item.price > 0) priceHtml += `<span style="color:${canCoin?'#f5c542':'#666'}">💰 ${item.price}</span>`;
+        if (item.price > 0 && item.pts > 0) priceHtml += ' <span style="color:#555">or</span> ';
+        if (item.pts > 0)   priceHtml += `<span style="color:${canPts?'#aaffaa':'#666'}">⭐ ${item.pts}</span>`;
+      }
+
       div.innerHTML = `
         ${equipped ? '<span class="badge badge-equipped">장착</span>' : owned ? '<span class="badge badge-owned">보유</span>' : ''}
         <div class="s-icon">${item.icon}</div>
         <div class="s-name">${item.name}</div>
         <div class="s-stat">${item.desc}</div>
-        <div class="s-price">${item.price === 0 ? '기본' : '💰 '+item.price}</div>`;
+        <div class="s-price" style="font-size:0.72rem;line-height:1.6">${priceHtml}</div>`;
       div.onclick = () => buyFn(item);
       grid.appendChild(div);
     });
@@ -585,26 +721,30 @@ function buildShop() {
 
   buildGrid('bodyGrid', BODIES, 'ownedBodies', 'equippedBody', item => {
     if (!playerData.ownedBodies.includes(item.id)) {
-      if (playerData.coins < item.price) return;
-      playerData.coins -= item.price;
+      if (playerData.coins >= item.price && item.price > 0) {
+        playerData.coins -= item.price;
+      } else if ((playerData.points || 0) >= item.pts && item.pts > 0) {
+        playerData.points -= item.pts;
+      } else if (item.price > 0 || item.pts > 0) return;
       playerData.ownedBodies.push(item.id);
       playSound('buy');
     }
     playerData.equippedBody = item.id;
-    saveData();
-    buildShop();
+    saveData(); buildShop();
   });
 
   buildGrid('tireGrid', TIRES, 'ownedTires', 'equippedTire', item => {
     if (!playerData.ownedTires.includes(item.id)) {
-      if (playerData.coins < item.price) return;
-      playerData.coins -= item.price;
+      if (playerData.coins >= item.price && item.price > 0) {
+        playerData.coins -= item.price;
+      } else if ((playerData.points || 0) >= item.pts && item.pts > 0) {
+        playerData.points -= item.pts;
+      } else if (item.price > 0 || item.pts > 0) return;
       playerData.ownedTires.push(item.id);
       playSound('buy');
     }
     playerData.equippedTire = item.id;
-    saveData();
-    buildShop();
+    saveData(); buildShop();
   });
 }
 
@@ -641,6 +781,7 @@ function startGame(stage) {
   obstacleTimer = 0;
   coinTimer = 0;
   checkpointsPassed = 0;
+  bgObjects = initBgObjects(stage);
 
   // 화면 전환
   showOnly(null);
@@ -727,8 +868,8 @@ function update(dt) {
   if (keys['ArrowLeft']  || keys['a'] || keys['A']) player.x = Math.max(75,  player.x - moveX);
   if (keys['ArrowRight'] || keys['d'] || keys['D']) player.x = Math.min(405, player.x + moveX);
 
-  // ── 스크롤 (도로가 내려오는 느낌)
-  scrollY += player.speed * 2.5 * dt;
+  // ── 스크롤 (도로가 내려오는 느낌) — 스케일 4로 올려 속도감 향상
+  scrollY += player.speed * 7.0 * dt;
 
   // ── 무적 시간 감소
   if (player.invincible > 0) player.invincible -= dt;
@@ -736,9 +877,12 @@ function update(dt) {
   // ── 장애물 스폰
   obstacleTimer -= dt;
   if (obstacleTimer <= 0) {
-    const interval = Math.max(0.35, (1.4 - gameTime * 0.008)) / currentStage.trafficRate;
-    obstacleTimer = interval + Math.random() * 0.5;
-    spawnObstacle();
+    const interval = Math.max(0.12, (0.5 - gameTime * 0.003)) / currentStage.trafficRate;
+    obstacleTimer = interval + Math.random() * 0.2;
+    // 기본 1대, 일정 확률로 2~3대 동시 스폰 (차선 겹치지 않게)
+    const count = Math.random() < 0.45 ? (Math.random() < 0.3 ? 3 : 2) : 1;
+    const usedX = [];
+    for (let i = 0; i < count; i++) spawnObstacle(usedX);
   }
 
   // ── 코인 스폰
@@ -749,7 +893,7 @@ function update(dt) {
   }
 
   // ── 장애물 이동
-  const scrollSpeed = player.speed * 2.5;
+  const scrollSpeed = player.speed * 7.0;
   obstacles.forEach(o => {
     o.y += (scrollSpeed - o.speed) * dt;
   });
@@ -794,6 +938,9 @@ function update(dt) {
     }
   }
   coins = coins.filter(c => !c.hit);
+
+  // ── 배경 오브젝트
+  updateBgObjects(dt);
 
   // ── 체크포인트 (1/3, 2/3 지점)
   const cp1 = FINISH_DIST / 3;
@@ -844,11 +991,17 @@ function circleRectCollide(cx, cy, r, rect) {
 // ════════════════════════════════════════════════
 const CAR_COLORS = ['#e53935','#43a047','#1e88e5','#fb8c00','#8e24aa','#00838f','#f06292'];
 
-function spawnObstacle() {
-  const x = 75 + Math.random() * 330;
+function spawnObstacle(usedX = []) {
+  // 차선 5개 중 겹치지 않는 위치 선택
+  const lanes = [95, 155, 215, 275, 335, 385];
+  const available = lanes.filter(lx => usedX.every(ux => Math.abs(ux - lx) > 40));
+  const x = available.length > 0
+    ? available[Math.floor(Math.random() * available.length)]
+    : 80 + Math.random() * 320;
+  usedX.push(x);
   const color = CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
-  const relativeSpeed = player.speed * (0.1 + Math.random() * 0.45);
-  obstacles.push({ x, y: -70, speed: relativeSpeed, color, w: 34, h: 58 });
+  const relativeSpeed = player.speed * (0.05 + Math.random() * 0.5);
+  obstacles.push({ x, y: -70 - Math.random() * 40, speed: relativeSpeed, color, w: 34, h: 58 });
 }
 
 function spawnCoin() {
@@ -967,25 +1120,27 @@ function showResult(cleared) {
   $('touchHint').classList.add('hidden');
   $('speedControl').classList.add('hidden');
 
-  const speedFactor  = player.speed / 100;
-  const coinFactor   = Math.max(collectedCoins / 100, 0.01);
-  const clearBonus   = cleared ? 2.0 : 1.0;
-  const rawScore     = gameTime * coinFactor * speedFactor * 100 * clearBonus;
-  const score        = Math.floor(rawScore);
-  // 스테이지 완주 시 100코인 고정 지급, 중간 실패 시 0
-  const earnedCoins  = cleared ? 100 : 0;
+  // ── 코인: 수집한 만큼 + 완주 보너스 5코인
+  const earnedCoins  = collectedCoins + (cleared ? 5 : 0);
 
-  playerData.coins += earnedCoins;
+  // ── 포인트: (60 / 통과시간) × 60 × (코인수 / 100)
+  const safeTime     = Math.max(gameTime, 0.1);
+  const earnedPts    = Math.floor((60 / safeTime) * 60 * (collectedCoins / 100));
+
+  playerData.coins  += earnedCoins;
+  playerData.points  = Math.floor((playerData.points || 0) + earnedPts);
   saveData();
 
   $('resultContent').innerHTML = `
-    ${cleared ? '<div style="font-size:1.8rem;margin-bottom:8px">🎉 코스 완주!</div>' : '<div style="font-size:1.2rem;color:#ef5350;margin-bottom:8px">💥 충돌 게임 오버</div>'}
+    ${cleared ? '<div style="font-size:1.8rem;margin-bottom:8px">🎉 코스 완주!</div>' : '<div style="font-size:1.2rem;color:#ef5350;margin-bottom:8px">💥 게임 오버</div>'}
     <div class="result-row"><span>⏱ 주행 시간</span><strong>${gameTime.toFixed(1)}초</strong></div>
     <div class="result-row"><span>💰 수집 코인</span><strong>${collectedCoins}개</strong></div>
     <div class="result-row"><span>🚗 도착 속도</span><strong>${Math.round(player.speed)} km/h</strong></div>
-    ${cleared ? '<div class="result-row"><span>🏁 완주 보너스</span><strong>×2.0</strong></div>' : ''}
-    <div class="result-score">🏆 점수: ${score.toLocaleString()}</div>
-    <div class="result-earned">${cleared ? '+100 코인 획득!' : '완주하지 못해 코인 없음'} (누적: ${playerData.coins})</div>`;
+    <hr style="border-color:#333;margin:8px 0">
+    <div class="result-row"><span>💰 획득 코인</span><strong style="color:#f5c542">+${collectedCoins}${cleared?' +5(완주)':''} = +${earnedCoins}</strong></div>
+    <div class="result-row"><span>⭐ 획득 포인트</span><strong style="color:#aaffaa">+${earnedPts}</strong></div>
+    <div class="result-row" style="font-size:0.8rem;color:#888"><span>포인트 공식</span><span>(60÷${safeTime.toFixed(1)})×60×(${collectedCoins}÷100)</span></div>
+    <div class="result-score">💰 ${playerData.coins} 코인 &nbsp; ⭐ ${Math.floor(playerData.points)} 포인트</div>`;
 
   showOnly('resultScreen');
 }
@@ -994,6 +1149,50 @@ function endGame()    { showResult(false); }
 function finishGame() {
   playSound('finish');
   showResult(true);
+}
+
+// ════════════════════════════════════════════════
+// 14b. 배경 오브젝트 초기화 & 업데이트
+// ════════════════════════════════════════════════
+function initBgObjects(stage) {
+  const objs = [];
+  // 좌우 각 20개씩 배경 오브젝트 미리 생성
+  for (let i = 0; i < 20; i++) {
+    objs.push(makeBgObj(stage, -i * 80 - Math.random() * 60, 'left'));
+    objs.push(makeBgObj(stage, -i * 80 - Math.random() * 60, 'right'));
+  }
+  return objs;
+}
+
+function makeBgObj(stage, y, side) {
+  const x = side === 'left'
+    ? 5 + Math.random() * 48    // 도로 왼쪽 밖
+    : 425 + Math.random() * 48; // 도로 오른쪽 밖
+  const type = getBgType(stage.id);
+  return { x, y, side, type, scale: 0.7 + Math.random() * 0.6 };
+}
+
+function getBgType(stageId) {
+  const sets = {
+    1: ['building_short','building_tall','lamppost','sign','tree_city'],
+    2: ['sign_highway','lamppost','bush','tree_flat'],
+    3: ['cactus','rock','skull','dune','bush_dry'],
+    4: ['building_neon','lamppost_neon','sign_neon','car_parked'],
+    5: ['pine','rock','cliff','snowpeak'],
+    6: ['tire_stack','flag','grandstand','barrier'],
+  };
+  const arr = sets[stageId] || sets[1];
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function updateBgObjects(dt) {
+  const speed = player.speed * 7.0 * dt * 0.55; // 시차(패럴랙스) — 배경은 더 느리게
+  bgObjects.forEach(o => { o.y += speed; });
+  // 화면 아래로 나가면 위에서 재생성
+  bgObjects = bgObjects.map(o => {
+    if (o.y > H + 100) return makeBgObj(currentStage, -80 - Math.random() * 60, o.side);
+    return o;
+  });
 }
 
 // ════════════════════════════════════════════════
@@ -1008,33 +1207,53 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
   const s = currentStage;
 
-  // 배경
-  ctx.fillStyle = s.bg;
-  ctx.fillRect(0, 0, W, H);
+  // ── 하늘/배경 그라디언트
+  drawSky(s);
 
-  // 도로
+  // ── 도로 옆 지면
+  ctx.fillStyle = s.shoulder || '#2a2a2a';
+  ctx.fillRect(0, 0, ROAD_LEFT, H);
+  ctx.fillRect(ROAD_RIGHT, 0, W - ROAD_RIGHT, H);
+
+  // ── 배경 오브젝트 (도로 뒤쪽)
+  bgObjects.forEach(o => drawBgObj(o, s));
+
+  // ── 도로
   ctx.fillStyle = s.road;
   ctx.fillRect(ROAD_LEFT, 0, ROAD_RIGHT - ROAD_LEFT, H);
 
-  // 도로 가장자리 흰선
-  ctx.strokeStyle = '#fff9';
-  ctx.lineWidth = 3;
-  drawLine(ROAD_LEFT, 0, ROAD_LEFT, H);
-  drawLine(ROAD_RIGHT, 0, ROAD_RIGHT, H);
+  // ── 도로 아스팔트 질감 (어두운 줄무늬)
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  for (let i = 0; i < 3; i++) {
+    ctx.fillRect(ROAD_LEFT + 10 + i * 120, 0, 60, H);
+  }
 
-  // 차선 점선
-  ctx.strokeStyle = s.line + '55';
+  // ── 갓길 흰 줄 (2줄씩)
+  ctx.fillStyle = '#fff3';
+  ctx.fillRect(ROAD_LEFT - 4, 0, 4, H);
+  ctx.fillRect(ROAD_LEFT,     0, 3, H);
+  ctx.fillRect(ROAD_RIGHT - 3, 0, 3, H);
+  ctx.fillRect(ROAD_RIGHT + 1, 0, 4, H);
+
+  // ── 차선 점선
+  ctx.strokeStyle = s.line + '66';
   ctx.lineWidth = 2;
-  ctx.setLineDash([28, 22]);
-  const scroll = scrollY % 50;
+  ctx.setLineDash([32, 20]);
+  const scroll = scrollY % 52;
   [150, 210, 270, 330].forEach(lx => {
     ctx.beginPath();
-    for (let y = -50 + scroll; y < H + 50; y += 50) {
-      ctx.moveTo(lx, y); ctx.lineTo(lx, y + 28);
+    for (let y = -52 + scroll; y < H + 52; y += 52) {
+      ctx.moveTo(lx, y); ctx.lineTo(lx, y + 32);
     }
     ctx.stroke();
   });
   ctx.setLineDash([]);
+
+  // ── 도로 가장자리 굵은 선
+  ctx.strokeStyle = '#fffc';
+  ctx.lineWidth = 2;
+  drawLine(ROAD_LEFT + 1, 0, ROAD_LEFT + 1, H);
+  drawLine(ROAD_RIGHT - 1, 0, ROAD_RIGHT - 1, H);
 
   // 코인
   coins.forEach(c => {
@@ -1114,6 +1333,229 @@ function draw() {
 
 function drawLine(x1, y1, x2, y2) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+
+// ── 스테이지별 하늘 그라디언트
+function drawSky(s) {
+  let grad;
+  switch(s.id) {
+    case 1: // 도심 - 회청 하늘
+      grad = ctx.createLinearGradient(0,0,0,H);
+      grad.addColorStop(0,'#1a2440'); grad.addColorStop(0.5,'#2a3a5a'); grad.addColorStop(1,'#22223a');
+      ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+      // 원거리 고층빌딩 실루엣
+      ctx.fillStyle = '#1a2030';
+      [[0,260,40,180],[38,300,30,150],[65,280,25,160],[90,310,35,120],[0,350,W,H]].forEach(([x,y,w,h])=>ctx.fillRect(x,y,w,h));
+      [[430,270,50,160],[380,290,40,140],[350,310,30,120],[320,280,35,150]].forEach(([x,y,w,h])=>ctx.fillRect(x,y,w,h));
+      // 창문들
+      ctx.fillStyle = '#f5c54233';
+      for(let bx=5;bx<60;bx+=12) for(let by=265;by<440;by+=18) if(Math.abs((bx*7+by*3)%17)>5) ctx.fillRect(bx,by,6,8);
+      for(let bx=430;bx<480;bx+=12) for(let by=275;by<430;by+=18) if(Math.abs((bx*7+by*3)%17)>5) ctx.fillRect(bx,by,6,8);
+      break;
+    case 2: // 고속도로 - 넓은 하늘, 지평선
+      grad = ctx.createLinearGradient(0,0,0,H);
+      grad.addColorStop(0,'#0d1f0d'); grad.addColorStop(0.6,'#1a3020'); grad.addColorStop(1,'#1a2a1a');
+      ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+      // 지평선 나무 실루엣
+      ctx.fillStyle = '#0d1a0d';
+      for(let tx=0;tx<W;tx+=18) {
+        const th = 30+Math.sin(tx*0.3)*15;
+        ctx.beginPath(); ctx.moveTo(tx,380); ctx.lineTo(tx+9,380-th); ctx.lineTo(tx+18,380); ctx.fill();
+      }
+      // 하늘 구름
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      [[30,80,80,20],[160,60,120,18],[300,90,90,16],[380,65,85,22]].forEach(([x,y,w,h])=>{
+        ctx.beginPath(); ctx.ellipse(x+w/2,y,w/2,h/2,0,0,Math.PI*2); ctx.fill();
+      });
+      break;
+    case 3: // 사막 - 주황 하늘
+      grad = ctx.createLinearGradient(0,0,0,H);
+      grad.addColorStop(0,'#1a0a00'); grad.addColorStop(0.4,'#3a1a08'); grad.addColorStop(0.7,'#5a3010'); grad.addColorStop(1,'#3a2a10');
+      ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+      // 사막 모래언덕
+      ctx.fillStyle = '#4a3018';
+      ctx.beginPath(); ctx.moveTo(0,H); ctx.quadraticCurveTo(60,300,120,350); ctx.quadraticCurveTo(180,400,0,420); ctx.fill();
+      ctx.fillStyle = '#3a2010';
+      ctx.beginPath(); ctx.moveTo(W,H); ctx.quadraticCurveTo(420,310,380,360); ctx.quadraticCurveTo(350,400,W,430); ctx.fill();
+      // 태양
+      ctx.save(); ctx.shadowColor='#ff8800'; ctx.shadowBlur=40;
+      ctx.fillStyle='#ffaa44'; ctx.beginPath(); ctx.arc(W/2,120,28,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+      break;
+    case 4: // 야간 도시 - 어두운 밤 + 네온
+      ctx.fillStyle='#020208'; ctx.fillRect(0,0,W,H);
+      // 별
+      ctx.fillStyle='#fff';
+      for(let i=0;i<60;i++){const sx=(i*137)%W,sy=(i*97)%300; ctx.fillRect(sx,sy,1+(i%2),1+(i%3));}
+      // 고층빌딩 실루엣 (야경)
+      ctx.fillStyle='#050518';
+      [[0,150,45,H],[42,200,30,H],[68,170,38,H],[380,160,40,H],[416,195,35,H],[450,175,30,H]].forEach(([x,y,w,h])=>ctx.fillRect(x,y,w,h));
+      // 네온 창문
+      const neonColors=['#ff006644','#00ffff33','#ff550044','#ffff0033'];
+      for(let bx=2;bx<80;bx+=10) for(let by=155;by<500;by+=16){
+        if(Math.abs((bx*11+by*7)%13)>4){ ctx.fillStyle=neonColors[(bx+by)%4]; ctx.fillRect(bx,by,7,9); }
+      }
+      for(let bx=382;bx<480;bx+=10) for(let by=165;by<500;by+=16){
+        if(Math.abs((bx*11+by*7)%13)>4){ ctx.fillStyle=neonColors[(bx+by)%4]; ctx.fillRect(bx,by,7,9); }
+      }
+      break;
+    case 5: // 산악 - 산 실루엣
+      grad = ctx.createLinearGradient(0,0,0,H);
+      grad.addColorStop(0,'#0a1005'); grad.addColorStop(0.5,'#152010'); grad.addColorStop(1,'#1a2510');
+      ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+      // 먼 산
+      ctx.fillStyle='#0f1a08';
+      ctx.beginPath(); ctx.moveTo(0,H); ctx.lineTo(0,280); ctx.lineTo(60,200); ctx.lineTo(130,260); ctx.lineTo(200,160); ctx.lineTo(270,240); ctx.lineTo(340,180); ctx.lineTo(400,230); ctx.lineTo(480,190); ctx.lineTo(480,H); ctx.fill();
+      // 가까운 산 (더 짙게)
+      ctx.fillStyle='#0a1205';
+      ctx.beginPath(); ctx.moveTo(0,H); ctx.lineTo(0,360); ctx.lineTo(40,300); ctx.lineTo(100,340); ctx.lineTo(160,290); ctx.lineTo(220,330); ctx.lineTo(W,310); ctx.lineTo(W,H); ctx.fill();
+      // 눈 (산봉우리)
+      ctx.fillStyle='rgba(220,240,255,0.6)';
+      [[60,200,20],[200,160,18],[340,180,16],[480,190,14]].forEach(([px,py,r])=>{
+        ctx.beginPath(); ctx.arc(px,py,r,Math.PI,0); ctx.fill();
+      });
+      break;
+    case 6: // 레이싱 트랙 - 관중석
+      grad = ctx.createLinearGradient(0,0,0,H);
+      grad.addColorStop(0,'#0a0a0a'); grad.addColorStop(1,'#1a1a1a');
+      ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+      // 관중석 (왼쪽)
+      ctx.fillStyle='#111'; ctx.fillRect(0,0,56,H);
+      ctx.fillStyle='#181818'; for(let ry=0;ry<H;ry+=12) ctx.fillRect(0,ry,56,6);
+      // 관중 점들
+      const cColors=['#e53935','#43a047','#1e88e5','#fb8c00','#fff'];
+      for(let cx2=4;cx2<54;cx2+=8) for(let cy=20;cy<H;cy+=12){
+        ctx.fillStyle=cColors[(cx2+cy)%5]; ctx.beginPath(); ctx.arc(cx2,cy,3,0,Math.PI*2); ctx.fill();
+      }
+      // 관중석 (오른쪽)
+      ctx.fillStyle='#111'; ctx.fillRect(424,0,56,H);
+      ctx.fillStyle='#181818'; for(let ry=0;ry<H;ry+=12) ctx.fillRect(424,ry,56,6);
+      for(let cx2=428;cx2<478;cx2+=8) for(let cy=20;cy<H;cy+=12){
+        ctx.fillStyle=cColors[(cx2+cy)%5]; ctx.beginPath(); ctx.arc(cx2,cy,3,0,Math.PI*2); ctx.fill();
+      }
+      // 광고판
+      ctx.fillStyle='#ff0000cc'; ctx.fillRect(0,60,56,20);
+      ctx.fillStyle='#fff'; ctx.font='bold 9px sans-serif'; ctx.textAlign='center'; ctx.fillText('RACE',28,74);
+      ctx.fillStyle='#0033cccc'; ctx.fillRect(424,60,56,20);
+      ctx.fillStyle='#fff'; ctx.fillText('TRACK',452,74);
+      ctx.textAlign='left';
+      break;
+  }
+}
+
+// ── 배경 오브젝트 개별 드로잉
+function drawBgObj(o, s) {
+  ctx.save();
+  ctx.translate(o.x, o.y);
+  ctx.scale(o.scale, o.scale);
+  const t = o.type;
+
+  if (t === 'building_short') {
+    ctx.fillStyle='#1e2a3a'; ctx.fillRect(-14,-50,28,50);
+    ctx.fillStyle='#253040'; ctx.fillRect(-12,-48,12,46);
+    ctx.fillStyle='#f5c54222'; for(let wy=0;wy<4;wy++) for(let wx=0;wx<2;wx++) ctx.fillRect(-10+wx*13,-45+wy*12,9,8);
+  } else if (t === 'building_tall') {
+    ctx.fillStyle='#18232f'; ctx.fillRect(-10,-90,20,90);
+    ctx.fillStyle='#1f2d3d'; ctx.fillRect(-8,-88,9,86);
+    ctx.fillStyle='#f5c54230'; for(let wy=0;wy<7;wy++) ctx.fillRect(-6,-85+wy*12,14,8);
+  } else if (t === 'lamppost') {
+    ctx.strokeStyle='#aaa'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,-40); ctx.lineTo(10,-44); ctx.stroke();
+    ctx.fillStyle='#ffe08866'; ctx.beginPath(); ctx.arc(10,-44,5,0,Math.PI*2); ctx.fill();
+  } else if (t === 'sign') {
+    ctx.fillStyle='#888'; ctx.fillRect(-1,-30,2,30);
+    ctx.fillStyle='#1565c0'; ctx.fillRect(-14,-30,28,16);
+    ctx.fillStyle='#fff'; ctx.font='bold 8px sans-serif'; ctx.textAlign='center'; ctx.fillText('도로',0,-20); ctx.textAlign='left';
+  } else if (t === 'tree_city') {
+    ctx.fillStyle='#4a3020'; ctx.fillRect(-3,0,6,-20);
+    ctx.fillStyle='#2d5a1a'; ctx.beginPath(); ctx.arc(0,-24,14,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#3a7022'; ctx.beginPath(); ctx.arc(-4,-28,10,0,Math.PI*2); ctx.fill();
+  } else if (t === 'sign_highway') {
+    ctx.fillStyle='#777'; ctx.fillRect(-1,-35,2,35);
+    ctx.fillStyle='#2e7d32'; ctx.fillRect(-20,-35,40,18);
+    ctx.fillStyle='#fff'; ctx.font='bold 8px sans-serif'; ctx.textAlign='center'; ctx.fillText('고속도로',0,-24); ctx.textAlign='left';
+  } else if (t === 'bush') {
+    ctx.fillStyle='#2a5010'; ctx.beginPath(); ctx.arc(0,-10,14,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#356014'; ctx.beginPath(); ctx.arc(-7,-13,9,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#3a6818'; ctx.beginPath(); ctx.arc(7,-14,9,0,Math.PI*2); ctx.fill();
+  } else if (t === 'tree_flat') {
+    ctx.fillStyle='#5a3820'; ctx.fillRect(-3,0,6,-22);
+    ctx.fillStyle='#1a4008'; ctx.beginPath(); ctx.moveTo(0,-50); ctx.lineTo(-16,-22); ctx.lineTo(16,-22); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#225010'; ctx.beginPath(); ctx.moveTo(0,-60); ctx.lineTo(-12,-38); ctx.lineTo(12,-38); ctx.closePath(); ctx.fill();
+  } else if (t === 'cactus') {
+    ctx.fillStyle='#2a5a10'; ctx.fillRect(-4,-50,8,50);
+    ctx.fillRect(-16,-30,12,8); ctx.fillRect(4,-22,12,8);
+    ctx.fillStyle='#3a7018'; ctx.fillRect(-3,-50,5,50);
+  } else if (t === 'rock') {
+    ctx.fillStyle='#5a4830'; ctx.beginPath(); ctx.ellipse(0,-10,16,12,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#6a5840'; ctx.beginPath(); ctx.ellipse(-3,-13,10,8,0,0,Math.PI*2); ctx.fill();
+  } else if (t === 'skull') {
+    ctx.fillStyle='#888'; ctx.beginPath(); ctx.arc(0,-20,8,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#333'; ctx.fillRect(-5,-22,4,5); ctx.fillRect(1,-22,4,5);
+  } else if (t === 'dune') {
+    ctx.fillStyle='#6a5020'; ctx.beginPath(); ctx.moveTo(-20,0); ctx.quadraticCurveTo(0,-30,20,0); ctx.fill();
+    ctx.fillStyle='#7a6030'; ctx.beginPath(); ctx.moveTo(-14,-4); ctx.quadraticCurveTo(0,-20,14,-4); ctx.fill();
+  } else if (t === 'bush_dry') {
+    ctx.fillStyle='#6a4a20';
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-12,-18); ctx.moveTo(0,0); ctx.lineTo(12,-18); ctx.moveTo(0,0); ctx.lineTo(0,-22); ctx.moveTo(-6,-10); ctx.lineTo(-16,-12); ctx.moveTo(6,-10); ctx.lineTo(16,-12);
+    ctx.lineWidth=2; ctx.strokeStyle='#6a4a20'; ctx.stroke();
+  } else if (t === 'building_neon') {
+    ctx.fillStyle='#08081a'; ctx.fillRect(-12,-80,24,80);
+    const nc=['#ff0066','#00ffff','#ff6600'];
+    for(let wy=0;wy<6;wy++) for(let wx=0;wx<2;wx++){
+      ctx.fillStyle=nc[(wy+wx)%3]+'44'; ctx.fillRect(-9+wx*12,-76+wy*13,9,10);
+    }
+    ctx.shadowColor=nc[0]; ctx.shadowBlur=8;
+    ctx.strokeStyle=nc[0]+'aa'; ctx.lineWidth=1.5; ctx.strokeRect(-12,-80,24,80); ctx.shadowBlur=0;
+  } else if (t === 'lamppost_neon') {
+    ctx.strokeStyle='#555'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,-44); ctx.lineTo(12,-50); ctx.stroke();
+    ctx.shadowColor='#00ffff'; ctx.shadowBlur=16;
+    ctx.fillStyle='#00ffff'; ctx.beginPath(); ctx.arc(12,-50,6,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  } else if (t === 'sign_neon') {
+    ctx.fillStyle='#111'; ctx.fillRect(-1,-34,2,34);
+    ctx.fillStyle='#200'; ctx.fillRect(-16,-34,32,18);
+    ctx.shadowColor='#ff0044'; ctx.shadowBlur=10;
+    ctx.strokeStyle='#ff0044'; ctx.lineWidth=1.5; ctx.strokeRect(-16,-34,32,18);
+    ctx.fillStyle='#ff6688'; ctx.font='bold 8px sans-serif'; ctx.textAlign='center'; ctx.fillText('OPEN',0,-23); ctx.textAlign='left';
+    ctx.shadowBlur=0;
+  } else if (t === 'car_parked') {
+    ctx.fillStyle='#334'; ctx.fillRect(-14,-14,28,14);
+    ctx.fillStyle='#445'; ctx.fillRect(-10,-22,20,10);
+    ctx.fillStyle='#222'; ctx.fillRect(-13,-3,7,5); ctx.fillRect(6,-3,7,5);
+  } else if (t === 'pine') {
+    ctx.fillStyle='#5a3820'; ctx.fillRect(-3,0,6,-18);
+    ctx.fillStyle='#0a3005'; ctx.beginPath(); ctx.moveTo(0,-60); ctx.lineTo(-14,-30); ctx.lineTo(14,-30); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#0d4008'; ctx.beginPath(); ctx.moveTo(0,-45); ctx.lineTo(-12,-18); ctx.lineTo(12,-18); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(220,240,255,0.3)'; ctx.beginPath(); ctx.arc(0,-58,4,0,Math.PI*2); ctx.fill();
+  } else if (t === 'cliff') {
+    ctx.fillStyle='#3a3028'; ctx.fillRect(-10,-55,20,55);
+    ctx.fillStyle='#4a4038'; ctx.fillRect(-8,-52,8,48);
+    ctx.fillStyle='rgba(220,240,255,0.4)'; ctx.fillRect(-10,-56,20,6);
+  } else if (t === 'snowpeak') {
+    ctx.fillStyle='#2a2820'; ctx.beginPath(); ctx.moveTo(0,-50); ctx.lineTo(-18,0); ctx.lineTo(18,0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(220,240,255,0.7)'; ctx.beginPath(); ctx.moveTo(0,-50); ctx.lineTo(-7,-28); ctx.lineTo(7,-28); ctx.closePath(); ctx.fill();
+  } else if (t === 'tire_stack') {
+    for(let ti=0;ti<3;ti++){
+      ctx.fillStyle='#1a1a1a'; ctx.beginPath(); ctx.arc(0,-ti*12,10,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='#333'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(0,-ti*12,10,0,Math.PI*2); ctx.stroke();
+    }
+  } else if (t === 'flag') {
+    ctx.strokeStyle='#aaa'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,-40); ctx.stroke();
+    ctx.fillStyle='#e53935'; ctx.fillRect(0,-40,18,12);
+    ctx.fillStyle='#fff'; ctx.fillRect(6,-40,6,12);
+  } else if (t === 'grandstand') {
+    ctx.fillStyle='#222'; ctx.fillRect(-18,-40,36,40);
+    ctx.fillStyle='#333'; for(let gr=0;gr<4;gr++) ctx.fillRect(-16,-36+gr*10,32,6);
+    const gc=['#e53935','#1e88e5','#fff'];
+    for(let gx=-14;gx<14;gx+=6) for(let gy=-35;gy<0;gy+=10) {ctx.fillStyle=gc[Math.abs(gx+gy)%3]; ctx.beginPath(); ctx.arc(gx+3,gy+3,3,0,Math.PI*2); ctx.fill();}
+  } else if (t === 'barrier') {
+    ctx.fillStyle='#e53935'; ctx.fillRect(-3,-22,6,22);
+    ctx.fillStyle='#fff'; ctx.fillRect(-3,-22,6,7); ctx.fillRect(-3,-10,6,5);
+  }
+
+  ctx.restore();
 }
 
 function drawCar(x, y, color, w, h, isPlayer) {
@@ -1207,9 +1649,13 @@ canvas.addEventListener('touchend', () => {
 });
 
 // ════════════════════════════════════════════════
-// 17. 시작
+// 17. 시작 — 로그인 화면으로
 // ════════════════════════════════════════════════
-openMenu();
+// 엔터키로 로그인
+$('nicknameInput') && $('nicknameInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') loginPlayer();
+});
+openLogin();
 </script>
 </body>
 </html>
